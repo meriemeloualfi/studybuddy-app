@@ -1,0 +1,162 @@
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'DM Sans', system-ui, sans-serif; color: #10241c; background: transparent; }
+  .wrap { background: rgba(255,255,255,.85); border: 1px solid #dce8e3; border-radius: 28px; padding: 22px;
+          box-shadow: 0 12px 32px -8px rgba(16,60,44,.14); text-align: center; }
+  .modes { display: inline-flex; gap: 6px; padding: 6px; border-radius: 999px; background: #eaf4f0; }
+  .modes button { border: 0; background: transparent; padding: 8px 16px; border-radius: 999px; font: 600 14px 'DM Sans';
+                  color: #5f7b70; cursor: pointer; transition: all .2s; }
+  .modes button.on { background: #fff; color: var(--c); box-shadow: 0 4px 12px rgba(16,60,44,.1); }
+  .ring { position: relative; width: 270px; height: 270px; margin: 22px auto 10px; }
+  .ring svg { transform: rotate(-90deg); }
+  .ring .t { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; }
+  .ring .time { font-family: 'DM Serif Display', serif; font-size: 66px; line-height: 1; letter-spacing: -.02em; }
+  .ring .lab { font-size: 13px; color: #5f7b70; font-weight: 600; margin-top: 6px; }
+  .ctrl { display: flex; gap: 10px; justify-content: center; margin-top: 8px; }
+  .ctrl button { border: 1px solid #dce8e3; background: #fff; border-radius: 999px; padding: 11px 20px; font: 700 15px 'DM Sans';
+                 cursor: pointer; color: #10241c; transition: all .2s; }
+  .ctrl button:hover { transform: translateY(-2px); }
+  .ctrl .main { background: linear-gradient(135deg, var(--c), var(--c2)); color: #fff; border: 0; min-width: 150px;
+                box-shadow: 0 10px 24px -6px var(--c); }
+  .dots { display: flex; gap: 8px; justify-content: center; margin: 18px 0 4px; }
+  .dots i { width: 10px; height: 10px; border-radius: 50%; background: #dce8e3; }
+  .dots i.on { background: #1fc48a; }
+  .info { font-size: 13px; color: #5f7b70; }
+  .amb { margin-top: 16px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  .amb button { border: 1px solid #dce8e3; background: #f5faf8; border-radius: 999px; padding: 7px 14px; font: 600 13px 'DM Sans';
+                color: #5f7b70; cursor: pointer; }
+  .amb button.on { background: #10241c; color: #fff; border-color: #10241c; }
+</style>
+<div class="wrap" id="w" dir="__DIR__">
+  <div class="modes">
+    <button data-m="focus">{{focus}}</button>
+    <button data-m="short">{{short}}</button>
+    <button data-m="long">{{long}}</button>
+  </div>
+  <div class="ring">
+    <svg width="270" height="270"><circle cx="135" cy="135" r="120" stroke="#eaf4f0" stroke-width="14" fill="none"/>
+      <circle id="arc" cx="135" cy="135" r="120" stroke-width="14" fill="none" stroke-linecap="round"/></svg>
+    <div class="t"><div><div class="time" id="time">25:00</div><div class="lab" id="lab">{{ready}}</div></div></div>
+  </div>
+  <div class="ctrl">
+    <button id="reset" title="{{restart}}">↺</button>
+    <button id="go" class="main">{{start}}</button>
+    <button id="skip" title="{{skip}}">⏭</button>
+  </div>
+  <div class="dots" id="dots"></div>
+  <div class="info" id="info">{{done_today}}0</div>
+  <div class="amb">
+    <button data-n="off" class="on">{{silence}}</button>
+    <button data-n="brown">{{brown}}</button>
+    <button data-n="pink">{{pink}}</button>
+    <button data-n="white">{{white}}</button>
+  </div>
+</div>
+<script>
+const T = __T__;  // textes traduits, fournis par views/organize.py
+const MODES = {
+  focus: { min: __FOCUS__, c: '#1fc48a', c2: '#0c9b69', lab: T.lab_focus },
+  short: { min: __SHORT__, c: '#8a8ff0', c2: '#6f74d8', lab: T.lab_short },
+  long:  { min: __LONG__,  c: '#ef8a3e', c2: '#d9701f', lab: T.lab_long },
+};
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('sbpomo_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('sbpomo_' + k, JSON.stringify(v)); } catch (e) {} },
+};
+const today = new Date().toISOString().slice(0, 10);
+if (store.get('day', '') !== today) { store.set('day', today); store.set('done', 0); }
+
+let mode = store.get('mode', 'focus');
+let endAt = store.get('endAt', null);      // horodatage de fin si le minuteur tourne
+let left = store.get('left', MODES[mode].min * 60);
+const R = 2 * Math.PI * 120, arc = document.getElementById('arc');
+arc.style.strokeDasharray = R;
+
+function beep() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    [0, .35, .7].forEach((t, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = [660, 880, 990][i]; o.connect(g); g.connect(ctx.destination);
+      g.gain.setValueAtTime(.0001, ctx.currentTime + t);
+      g.gain.exponentialRampToValueAtTime(.3, ctx.currentTime + t + .02);
+      g.gain.exponentialRampToValueAtTime(.0001, ctx.currentTime + t + .3);
+      o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + .32);
+    });
+  } catch (e) {}
+}
+
+function setMode(m, keep) {
+  mode = m; store.set('mode', m);
+  if (!keep) { endAt = null; left = MODES[m].min * 60; store.set('endAt', null); store.set('left', left); }
+  const M = MODES[m], w = document.getElementById('w');
+  w.style.setProperty('--c', M.c); w.style.setProperty('--c2', M.c2);
+  arc.setAttribute('stroke', M.c);
+  document.querySelectorAll('.modes button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
+  render();
+}
+
+function finish() {
+  beep();
+  endAt = null; store.set('endAt', null);
+  if (mode === 'focus') {
+    const d = store.get('done', 0) + 1; store.set('done', d);
+    setMode(d % 4 === 0 ? 'long' : 'short');
+    document.getElementById('lab').textContent = T.bravo;
+  } else {
+    setMode('focus');
+  }
+}
+
+function render() {
+  if (endAt) { left = Math.max(0, Math.round((endAt - Date.now()) / 1000)); if (left === 0) return finish(); }
+  const total = MODES[mode].min * 60;
+  if (!endAt && left > total) left = total;
+  document.getElementById('time').textContent =
+    String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0');
+  arc.style.strokeDashoffset = R * (1 - left / total);
+  document.getElementById('go').textContent = endAt ? T.pause : (left < total ? T.resume : T.start);
+  if (endAt) document.getElementById('lab').textContent = T.running.replace('{mode}', MODES[mode].lab);
+  else if (!document.getElementById('lab').textContent.startsWith('🎉'))
+    document.getElementById('lab').textContent = left < total ? T.paused : MODES[mode].lab;
+  const done = store.get('done', 0);
+  document.getElementById('dots').innerHTML = [0, 1, 2, 3].map(i => `<i class="${i < done % 4 || (done && done % 4 === 0) ? 'on' : ''}"></i>`).join('');
+  document.getElementById('info').textContent = T.done_today + done;
+}
+
+document.getElementById('go').onclick = () => {
+  document.getElementById('lab').textContent = '';
+  if (endAt) { left = Math.round((endAt - Date.now()) / 1000); endAt = null; }
+  else { endAt = Date.now() + left * 1000; }
+  store.set('endAt', endAt); store.set('left', left); render();
+};
+document.getElementById('reset').onclick = () => setMode(mode);
+document.getElementById('skip').onclick = () => { endAt = null; left = 0; finish(); };
+document.querySelectorAll('.modes button').forEach(b => b.onclick = () => setMode(b.dataset.m));
+
+// Bruits d'ambiance générés par le navigateur (aucun fichier audio)
+let actx = null, src = null;
+function noise(type) {
+  if (src) { src.stop(); src = null; }
+  if (type === 'off') return;
+  actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+  const len = actx.sampleRate * 4, buf = actx.createBuffer(1, len, actx.sampleRate), d = buf.getChannelData(0);
+  let last = 0, b0 = 0, b1 = 0, b2 = 0;
+  for (let i = 0; i < len; i++) {
+    const w = Math.random() * 2 - 1;
+    if (type === 'white') d[i] = w * .25;
+    else if (type === 'brown') { last = (last + .02 * w) / 1.02; d[i] = last * 3.5; }
+    else { b0 = .99765 * b0 + w * .099; b1 = .963 * b1 + w * .2965; b2 = .57 * b2 + w * 1.0526; d[i] = (b0 + b1 + b2 + w * .1848) * .08; }
+  }
+  src = actx.createBufferSource(); src.buffer = buf; src.loop = true;
+  const g = actx.createGain(); g.gain.value = .5; src.connect(g); g.connect(actx.destination); src.start();
+}
+document.querySelectorAll('.amb button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.amb button').forEach(x => x.classList.toggle('on', x === b));
+  noise(b.dataset.n);
+});
+
+setMode(mode, true);
+setInterval(render, 500);
+</script>
