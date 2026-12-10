@@ -119,6 +119,12 @@ def _taches(uid):
                 else:
                     st.error(t("Décris la tâche."))
     with right:
+        st.markdown("""<style>
+.st-key-card_tasks_list { overflow:hidden; }
+.st-key-card_tasks_list [data-testid="stColumn"] { min-width:0; }
+.st-key-card_tasks_list [data-testid="stCheckbox"] { margin:0; padding-left:2px; }
+.st-key-card_tasks_list .stButton button { padding:0 8px; min-height:36px; }
+</style>""", unsafe_allow_html=True)
         with st.container(key="card_tasks_list"):
             section_title(t("Ma liste"), t("{faites} / {n} terminée(s)", faites=faites, n=len(taches)))
             if taches:
@@ -130,7 +136,7 @@ def _taches(uid):
                 empty("🌴", t("Rien ici"), t("Ajoute une tâche avec le formulaire."))
             prio_c = {"Haute": "#ef8a3e", "Moyenne": "#dba52c", "Basse": "#1fc48a"}
             for tache in liste:
-                x, y, z = st.columns([0.07, 0.83, 0.1], vertical_alignment="center")
+                x, y, z = st.columns([0.1, 0.78, 0.12], vertical_alignment="center")
                 if x.checkbox(" ", value=bool(tache["fait"]), key=f"t_{tache['id']}",
                               label_visibility="collapsed") != bool(tache["fait"]):
                     db.toggle_task(tache["id"], uid)
@@ -255,12 +261,12 @@ def page_notes():
                 html(f'<div class="sb-note" dir="auto" style="background:{n["couleur"]}">'
                      f'{"<span class=pin>📌</span>" if n["epingle"] else ""}<h5>{esc(n["titre"])}</h5>'
                      f'<p>{esc(n["contenu"])}</p><div class="d">{n["date"]}</div></div>')
-                a, b = st.columns(2)
-                if a.button(t("Désépingler") if n["epingle"] else t("📌 Épingler"), key=f"pn_{n['id']}",
-                            type="tertiary", width="stretch"):
+                a, b = st.columns(2, gap="small")
+                if a.button("📍" if n["epingle"] else "📌", key=f"pn_{n['id']}", type="tertiary", width="stretch",
+                            help=t("Désépingler") if n["epingle"] else t("Épingler")):
                     db.toggle_pin(n["id"], uid)
                     st.rerun()
-                if b.button(t("🗑️ Supprimer"), key=f"dn_{n['id']}", type="tertiary", width="stretch"):
+                if b.button("🗑️", key=f"dn_{n['id']}", type="tertiary", width="stretch", help=t("Supprimer")):
                     db.delete_note(n["id"], uid)
                     st.rerun()
 

@@ -113,6 +113,13 @@ def init_db():
             date    TEXT NOT NULL
         );
 
+        -- Jetons « rester connecté » (le navigateur garde le jeton, la base seulement son empreinte)
+        CREATE TABLE IF NOT EXISTS login_tokens (
+            token_hash TEXT PRIMARY KEY,
+            user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            expires    TEXT NOT NULL
+        );
+
         -- Cours envoyés au chatbot (indexés dans Pinecone par le workflow n8n d'ingestion)
         CREATE TABLE IF NOT EXISTS course_index (
             course_id   INTEGER PRIMARY KEY REFERENCES courses(id) ON DELETE CASCADE,
@@ -354,6 +361,34 @@ def add_flashcard(user_id, matiere, recto, verso, course_id=None):
         "VALUES (?, ?, ?, ?, ?, 1, ?, ?)",
         (user_id, course_id, matiere, recto, verso, _today(), _now()),
     )
+
+
+def create_login_token(user_id, jours=30):
+    """Crée un jeton « rester connecté » valable `jours` jours. Renvoie le jeton ; la base n'en garde que l'empreinte SHA-256."""
+    import hashlib
+    import secrets
+    from datetime import datetime, timedelta
+    jeton = secrets.token_urlsafe(32)
+    _run("INSERT INTO login_tokens (token_hash, user_id, expires) VALUES (?, ?, ?)",
+         (hashlib.sha256(jeton.encode()).hexdigest(), user_id, (datetime.now() + timedelta(days=jours)).strftime("%Y-%m-%d %H:%M")))
+    return jeton
+
+
+def user_from_token(jeton):
+    """L'étudiant correspondant à un jeton valide, sinon None."""
+    import hashlib
+    if not jeton:
+        return None
+    ligne = _one("SELECT user_id, expires FROM login_tokens WHERE token_hash = ?", (hashlib.sha256(jeton.encode()).hexdigest(),))
+    if not ligne or ligne["expires"] < _now():
+        return None
+    return get_user(ligne["user_id"])
+
+
+def delete_login_token(jeton):
+    import hashlib
+    if jeton:
+        _run("DELETE FROM login_tokens WHERE token_hash = ?", (hashlib.sha256(jeton.encode()).hexdigest(),))
 
 
 def get_custom_subjects(user_id):

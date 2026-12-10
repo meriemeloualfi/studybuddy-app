@@ -6,6 +6,8 @@ from datetime import date, datetime, timedelta
 
 import streamlit as st
 
+import session_cookie
+
 import database as db
 from i18n import date_longue, t
 from study_tools import CITATIONS, CONSEILS
@@ -41,7 +43,10 @@ def sidebar():
         st.divider()
         if st.button(t("Déconnexion"), icon=":material/logout:", width="stretch"):
             langue = st.session_state.lang
+            db.delete_login_token(session_cookie.lire())
             st.session_state.clear()
+            st.session_state._deconnecte = True  # empêche la reconnexion automatique
+            st.session_state._cookie_effacer = True
             st.session_state.lang = langue
             st.session_state.page = "accueil"
             st.session_state.user = None

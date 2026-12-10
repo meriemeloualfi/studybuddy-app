@@ -172,6 +172,8 @@ def page_inscription():
                 success, result = db.create_user(nom.strip(), email.strip(), niveau, mdp, langue)
                 if success:
                     st.session_state.user = result
+                    st.session_state._deconnecte = False
+                    st.session_state._cookie_poser = db.create_login_token(result["id"])
                     st.session_state.bienvenue = True
                     go("tableau")
                 else:
@@ -202,6 +204,8 @@ def page_connexion():
             user = db.check_login(email.strip(), mdp)
             if user:
                 st.session_state.user = user
+                st.session_state._deconnecte = False
+                st.session_state._cookie_poser = db.create_login_token(user["id"])
                 go("tableau")
             else:
                 st.error(t("E-mail ou mot de passe incorrect."))

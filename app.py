@@ -6,6 +6,7 @@ Lancer :  streamlit run app.py
 import streamlit as st
 
 import database as db
+import session_cookie
 from chat_widget import chat_widget
 from style import apply_style
 from views.courses import page_cours, page_etude
@@ -25,6 +26,13 @@ if "page" not in st.session_state:
     st.session_state.page = "accueil"
 if "lang" not in st.session_state:
     st.session_state.lang = "fr"
+
+# « Rester connecté » : au rechargement de la page, on reconnecte l'étudiant grâce au cookie
+if st.session_state.user is None and not st.session_state.get("_deconnecte"):
+    _u = db.user_from_token(session_cookie.lire())
+    if _u:
+        st.session_state.user = _u
+        st.session_state.page = "tableau"
 
 if st.session_state.user is not None:
     # On recharge l'utilisateur pour avoir les colonnes ajoutées (avatar, objectif, langue…)
@@ -51,4 +59,5 @@ else:
     sidebar()
     PAGES_ETUDIANT.get(st.session_state.page, page_tableau)()
 
+session_cookie.appliquer()  # pose / efface le cookie « rester connecté » si besoin
 chat_widget()  # assistant IA : bulle + fenêtre de chat, visible sur toutes les pages

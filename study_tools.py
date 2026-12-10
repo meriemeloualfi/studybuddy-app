@@ -84,13 +84,49 @@ def extrait_pertinent(text, requete, max_car=320):
     return meilleur[:max_car] if score else ""
 
 
+_MOTS_VIDES_EN_PLUS = {  # verbes et mots de liaison fréquents qui ne sont pas des notions du cours
+    "avons", "avez", "allons", "allez", "sommes", "serait", "seront", "seraient", "faites", "voici", "voilà", "ainsi",
+    "alors", "aussi", "parce", "depuis", "pendant", "toutes", "tous", "toute", "autres", "cette", "cependant", "puisque",
+    "lorsque", "tandis", "quelque", "quelques", "plusieurs", "chaque", "doivent", "pouvons", "pouvez", "peuvent", "devons",
+    "pourrait", "pourrions", "pourquoi", "comment", "toujours", "jamais", "souvent", "encore", "également", "donc",
+}
+
+
+def _mot_utile(w):
+    """Un vrai mot du cours : lettres seulement (pas « d'un »), au moins 5 lettres, pas un mot vide."""
+    return (bool(re.fullmatch(r"[A-Za-zÀ-ÿ\-]{5,}", w)) and w.lower() not in STOPWORDS
+            and w.lower() not in _MOTS_VIDES_EN_PLUS)
+
+
+def _distracteurs(mot, candidats, rnd, n=3):
+    """Mauvaises réponses crédibles : des mots du cours qui ressemblent à la bonne réponse
+    (longueur proche, même majuscule, même terminaison comme -tion / -ment, même pluriel)."""
+    def ressemblance(w):
+        s = -abs(len(w) - len(mot))
+        s += 2 if w[:1].isupper() == mot[:1].isupper() else 0
+        s += 2 if w.endswith("s") == mot.endswith("s") else 0
+        for k in (4, 3, 2):
+            if len(w) > k and len(mot) > k and w[-k:].lower() == mot[-k:].lower():
+                s += k
+                break
+        return s
+
+    pool = [w for w in candidats if w.lower() != mot.lower()]
+    pool.sort(key=lambda w: (-ressemblance(w), rnd.random()))
+    proches = pool[:10]  # les plus ressemblants, tirés au hasard parmi eux pour varier les quiz
+    rnd.shuffle(proches)
+    return proches[:n]
+
+
 def cloze_quiz(text, n=6, seed=None):
     """Quiz à trous : une phrase du cours dont un mot-clé est remplacé par ____ ,
-    avec 4 propositions (la bonne réponse + 3 autres mots-clés du cours)."""
+    avec 4 propositions (la bonne réponse + 3 mots du cours qui lui ressemblent)."""
     rnd = random.Random(seed)
-    kws = [w for w, _ in keywords(text, 40)]
-    if len(kws) < 4:
-        return []
+    kws = [w for w, _ in keywords(text, 150) if _mot_utile(w)]
+    if len(kws) < 4:  # cours très court : on garde tous les mots-clés
+        kws = [w for w, _ in keywords(text, 40)]
+        if len(kws) < 4:
+            return []
     questions, utilises = [], set()
     phrases = sentences(text)
     rnd.shuffle(phrases)
@@ -100,7 +136,9 @@ def cloze_quiz(text, n=6, seed=None):
             continue
         mot = candidats[0]
         trou = re.sub(rf"\b{re.escape(mot)}\b", "______", p, count=1, flags=re.I)
-        autres = rnd.sample([w for w in kws if w != mot], 3)
+        autres = _distracteurs(mot, kws, rnd)
+        if len(autres) < 3:
+            continue
         options = autres + [mot]
         rnd.shuffle(options)
         questions.append({"question": trou, "options": options, "reponse": mot, "extrait": p})

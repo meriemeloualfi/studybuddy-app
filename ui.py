@@ -68,7 +68,10 @@ def choisir_matiere(libelle=None, key="matiere"):
     """Liste des matières avec, quand « Autre » est choisi, une zone de texte pour écrire le nom d'une nouvelle matière.
     Cette matière est ajoutée à la liste dès qu'un cours, une flashcard… est enregistré avec elle.
     À utiliser HORS d'un st.form : dans un formulaire, la zone de texte n'apparaîtrait pas tout de suite."""
-    choix = st.selectbox(libelle or t("Matière"), matieres_user(), format_func=label_matiere, key=key)
+    choix = st.selectbox(libelle or t("Matière"), matieres_user(), format_func=label_matiere, key=key,
+                         index=None, placeholder=t("Choisis une matière…"))  # aucune matière imposée au départ
+    if choix is None:
+        return "Autre"
     if choix != "Autre":
         return choix
     nouvelle = st.text_input(t("Nom de la matière"), key=f"{key}_nouvelle",

@@ -135,12 +135,54 @@ CSS = """
 .st-key-chat_in_box { padding:8px 12px 12px; }
 .st-key-chat_msgs button { min-height:32px; padding:2px 10px; font-size:12.5px; }
 @media (max-width: 640px) { .st-key-chat_panel { right:16px; bottom:92px; } .st-key-chat_fab { right:16px; bottom:16px; } }
+
+/* --- Écrans étroits (téléphone) : le chat prend presque tout l'écran, l'en-tête reste sur une ligne --- */
+@media (max-width: 640px) {
+  .st-key-chat_panel { left:8px !important; right:8px !important; bottom:84px; width:auto !important; max-width:none;
+    max-height:calc(100dvh - 96px); border-radius:18px; }
+  .st-key-chat_panel .st-key-chat_msgs { height:clamp(200px, calc(100dvh - 300px), 560px) !important; }
+  .st-key-chat_head [data-testid="stHorizontalBlock"] { flex-wrap:nowrap !important; gap:4px !important; }
+  .st-key-chat_head [data-testid="stColumn"] { min-width:0 !important; width:auto !important; flex:1 1 0 !important; }
+  .st-key-chat_head [data-testid="stColumn"]:first-child { flex:3 1 0 !important; }
+  .st-key-chat_head button { min-height:32px; height:32px; padding:0 2px; }
+  .st-key-chat_head .ct b { font-size:14px; }
+  .st-key-chat_head .ct span { font-size:11px; }
+  .st-key-chat_fab { right:12px; bottom:12px; }
+  .st-key-chat_fab button { width:52px; height:52px; min-height:52px; font-size:22px; }
+  .st-key-chat_panel [data-testid="stChatMessage"] { margin-right:8px; max-width:calc(100% - 8px); }
+  .st-key-chat_panel [data-testid="stChatMessage"]:has([data-testid*="AvatarUser"]) { max-width:calc(100% - 24px); }
+  .st-key-chat_msgs [data-testid="stHorizontalBlock"] { flex-wrap:wrap !important; }
+  .st-key-chat_msgs [data-testid="stHorizontalBlock"] [data-testid="stColumn"] { min-width:30% !important; }
+}
+/* la flèche d'envoi reste toujours cliquable */
+.st-key-chat_in_box [data-testid="stChatInputSubmitButton"] { position:relative; z-index:5; pointer-events:auto; cursor:pointer; }
 </style>
 """
 
 CSS_RTL = """<style>
 .st-key-chat_fab { right:auto; left:26px; } .st-key-chat_panel { right:auto; left:26px; direction:rtl; }
 </style>"""
+
+
+# Secours : si la flèche ne réagit pas au clic, on déclenche l'envoi comme avec la touche Entrée.
+_JS_ENVOI = """<script>
+const doc = window.parent.document;
+function lier() {
+  const bouton = doc.querySelector('.st-key-chat_in_box [data-testid="stChatInputSubmitButton"]');
+  if (bouton && !bouton.dataset.sbLie) {
+    bouton.dataset.sbLie = "1";
+    bouton.addEventListener("click", function (e) {
+      const zone = doc.querySelector('.st-key-chat_in_box textarea');
+      if (zone && zone.value.trim()) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        zone.focus();
+        zone.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true}));
+      }
+    }, true);
+  }
+}
+setInterval(lier, 400);
+</script>"""
 
 
 def ouvrir_chat(question=None, fichier=None):
@@ -548,6 +590,11 @@ def _panneau(user):
             _boutons_visiteur()
         with st.container(key="chat_in_box"):
             saisie = st.chat_input(t("Écris ta question…"), key="chat_in")
+            try:
+                import streamlit.components.v1 as components
+                components.html(_JS_ENVOI, height=0)
+            except Exception:
+                pass
         question = saisie or ss.pop("chat_sugg", None)
         if question:
             _envoyer(question.strip(), user, zone)
