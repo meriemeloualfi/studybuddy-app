@@ -671,3 +671,33 @@ def get_stats(user_id):
         "taches_faites": taches[1],
         "streak": get_streak(user_id),
     }
+
+
+# ---------------------------------------------------------------------------
+# Les cours déjà enregistrés avec des accents cassés sont réparés à la lecture
+# ---------------------------------------------------------------------------
+from texte_propre import nettoyer as _nettoyer_texte
+
+
+def _propre_cours(c):
+    if c and c.get("contenu"):
+        c = dict(c)
+        c["contenu"] = _nettoyer_texte(c["contenu"])
+    return c
+
+
+_get_course_brut = get_course
+_get_course_by_index_brut = get_course_by_index
+_get_courses_brut = get_courses
+
+
+def get_course(*args, **kwargs):
+    return _propre_cours(_get_course_brut(*args, **kwargs))
+
+
+def get_course_by_index(*args, **kwargs):
+    return _propre_cours(_get_course_by_index_brut(*args, **kwargs))
+
+
+def get_courses(*args, **kwargs):
+    return [_propre_cours(c) for c in _get_courses_brut(*args, **kwargs)]

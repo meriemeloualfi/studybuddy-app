@@ -30,11 +30,21 @@ only very about after before between during over under while being been does did
 LETTRES = "A-Za-zÀ-ÖØ-öø-ÿ\u0621-\u064A"
 
 
+def phrase_lisible(p):
+    """Écarte les « phrases » qui sont des formules, des légendes de schémas ou des suites de chiffres."""
+    if sum(c.isalpha() for c in p) < 0.72 * len(p):
+        return False
+    if re.search(r"(?:\b\d{1,2}\b\s+){4,}", p):  # « 1 23 45 6 7 8 » : figure du PDF
+        return False
+    mots = p.split()
+    return len(mots) >= 5 and sum(len(m) == 1 for m in mots) <= 0.25 * len(mots)
+
+
 def sentences(text):
     """Découpe le texte en phrases propres."""
     text = re.sub(r"\s+", " ", text or "")
     parts = re.split(r"(?<=[.!?;؟؛])\s+(?=[A-ZÀ-Ý0-9«\"(\u0621-\u064A])", text)
-    return [p.strip() for p in parts if 25 <= len(p.strip()) <= 400]
+    return [p.strip() for p in parts if 25 <= len(p.strip()) <= 400 and phrase_lisible(p.strip())]
 
 
 def words(text):
@@ -131,6 +141,8 @@ def cloze_quiz(text, n=6, seed=None):
     phrases = sentences(text)
     rnd.shuffle(phrases)
     for p in phrases:
+        if len(p) > 260:  # phrase trop longue pour un quiz
+            continue
         candidats = [w for w in kws if w not in utilises and re.search(rf"\b{re.escape(w)}\b", p, re.I)]
         if not candidats:
             continue

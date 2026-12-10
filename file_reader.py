@@ -4,8 +4,10 @@ Ce texte sera enregistré dans la base pour que le chatbot puisse l'utiliser plu
 """
 import io
 
+from texte_propre import nettoyer
 
-def extract_text(uploaded_file):
+
+def _extract_brut(uploaded_file):
     """Renvoie le texte du fichier, ou une chaîne vide si on ne peut pas le lire."""
     name = uploaded_file.name.lower()
     data = uploaded_file.getvalue()
@@ -38,3 +40,8 @@ def extract_text(uploaded_file):
 
     # Images : le texte n'est pas extrait (possible plus tard avec un OCR)
     return ""
+
+
+def extract_text(uploaded_file):
+    """Texte du fichier, avec les accents et ligatures réparés (voir texte_propre.py)."""
+    return nettoyer(_extract_brut(uploaded_file))
